@@ -1,6 +1,6 @@
 name: ozmoon_besaz
 publish_to: none
-version: 2.0.0+2
+version: 2.1.0+3
 environment:
   sdk: ">=3.3.0 <4.0.0"
 dependencies:
@@ -8,7 +8,7 @@ dependencies:
   flutter_localizations: {sdk: flutter}
   shared_preferences: ^2.3.0
   pdf: ^3.11.1
-  printing: ^5.13.0
+  flutter_file_dialog: ^3.0.2
   archive: ^3.6.1
   share_plus: ^10.1.0
 dev_dependencies:
