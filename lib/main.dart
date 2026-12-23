@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -118,6 +119,7 @@ class _SetupState extends State<Setup> {
   final level = {for (final l in levels) l: 0};
   final head = {for (final k in ['استان', 'شهرستان', 'آموزشگاه', 'دبیر', 'نوبت', 'تاریخ', 'مدت']) k: prefs.getString(k) ?? ''};
   var kind = 0;
+  var target = 20.0;
 
   Widget stepper(String label, int v, void Function(int) set) => Row(children: [
         Expanded(child: Text(label)),
@@ -147,12 +149,13 @@ class _SetupState extends State<Setup> {
     if (quota.values.any((x) => x > 0)) say(context, 'تعداد سطح‌های خواسته‌شده کامل تأمین نشد');
     head.forEach(prefs.setString);
     final h = {...head, 'درس': '${widget.qs.first['lesson']}', 'پایه': '${widget.qs.first['grade']}'};
-    go(context, Preview(picked, pool, h, {...score}, kind));
+    if (target * 4 < picked.length) return say(context, 'بارم کل برای این تعداد سؤال کم است');
+    final scores = share([for (final q in picked) score[q['type']]!], target);
+    go(context, Preview(picked, pool, h, scores, kind));
   }
 
   @override
   Widget build(BuildContext context) {
-    final total = types.fold(0.0, (s, t) => s + count[t]! * score[t]!);
     return Scaffold(
       appBar: AppBar(title: const Text('تنظیم آزمون')),
       body: SingleChildScrollView(
@@ -161,11 +164,14 @@ class _SetupState extends State<Setup> {
           card('فصل‌ها', [
             for (final c in chapters) CheckboxListTile(title: Text(c), value: chosen.contains(c), onChanged: (v) => setState(() => v! ? chosen.add(c) : chosen.remove(c))),
           ]),
-          card('تعداد سؤال و بارم هر سؤال', [
+          card('بارم کل', [
+            TextFormField(initialValue: '20', keyboardType: TextInputType.number, onChanged: (v) => setState(() => target = double.tryParse(v) ?? 20), decoration: const InputDecoration(helperText: 'بارم‌ها خودکار تقسیم می‌شوند')),
+          ]),
+          card('تعداد سؤال و سهم هر نوع از بارم', [
             for (final t in types) ...[
               stepper(t, count[t]!, (v) => count[t] = v),
               Slider(value: score[t]!, min: .25, max: 4, divisions: 15, label: '${score[t]}', onChanged: (v) => setState(() => score[t] = v)),
-              Text('بارم هر سؤال: ${score[t]}'),
+              Text('ضریب بارم: ${score[t]}'),
             ],
           ]),
           card('سطح (صفر یعنی فرقی ندارد)', [for (final l in levels) stepper(l, level[l]!, (v) => level[l] = v)]),
@@ -179,7 +185,7 @@ class _SetupState extends State<Setup> {
           ]),
         ]),
       ),
-      bottomNavigationBar: SafeArea(child: Padding(padding: const EdgeInsets.all(12), child: Tap(color: Colors.indigo, onTap: make, child: Text('ساخت آزمون • جمع بارم $total')))),
+      bottomNavigationBar: SafeArea(child: Padding(padding: const EdgeInsets.all(12), child: Tap(color: Colors.indigo, onTap: make, child: Text('ساخت آزمون • بارم کل ${fa(target)}')))),
     );
   }
 }
@@ -188,7 +194,7 @@ class Preview extends StatefulWidget {
   const Preview(this.picked, this.pool, this.head, this.score, this.kind, {super.key});
   final List<Map> picked, pool;
   final Map<String, String> head;
-  final Map<String, double> score;
+  final List<double> score;
   final int kind;
   @override
   State<Preview> createState() => _PreviewState();
@@ -205,11 +211,28 @@ class _PreviewState extends State<Preview> {
   }
 
   Future<void> export(bool word) async {
+    final save = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.save_alt), title: const Text('ذخیره در گوشی'), onTap: () => Navigator.pop(c, true)),
+          ListTile(leading: const Icon(Icons.share), title: const Text('اشتراک‌گذاری'), onTap: () => Navigator.pop(c, false)),
+        ]),
+      ),
+    );
+    if (save == null || !mounted) return;
+    say(context, 'در حال ساخت فایل…');
     try {
       final rows = layout(widget.kind, widget.head, widget.picked, widget.score, key);
       final bytes = word ? toDocx(rows) : await toPdf(rows);
-      final mime = word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf';
-      await Share.shareXFiles([XFile.fromData(bytes, mimeType: mime)], fileNameOverrides: [word ? 'azmoon.docx' : 'azmoon.pdf']);
+      final name = 'azmoon-${DateTime.now().millisecondsSinceEpoch}.${word ? 'docx' : 'pdf'}';
+      if (save) {
+        final path = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(data: bytes, fileName: name));
+        if (path != null && mounted) say(context, 'فایل ذخیره شد');
+      } else {
+        final mime = word ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf';
+        await Share.shareXFiles([XFile.fromData(bytes, mimeType: mime)], fileNameOverrides: [name]);
+      }
     } catch (e) {
       if (mounted) say(context, 'خطا در ساخت فایل: $e');
     }
