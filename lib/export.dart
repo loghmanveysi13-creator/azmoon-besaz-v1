@@ -33,7 +33,7 @@ String fa(Object s) => '$s'
 List<double> share(List<double> weights, double total) {
   final sum = weights.fold(0.0, (a, b) => a + b);
   final units = weights.map((w) => (w / sum * total * 4).round().clamp(1, 1000)).toList();
-  var diff = (total * 4).round() - units.fold(0, (a, b) => a + b);
+  var diff = (total * 4).round() - units.fold<int>(0, (a, b) => a + b);
   for (var i = units.length - 1, miss = 0; diff != 0 && miss < units.length; i = (i - 1 + units.length) % units.length) {
     if (diff > 0 || units[i] > 1) {
       units[i] += diff.sign;
