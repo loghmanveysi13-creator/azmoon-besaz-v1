@@ -63,8 +63,7 @@ class _TapState extends State<Tap> {
               boxShadow: [BoxShadow(color: widget.color.withOpacity(.4), blurRadius: 12, offset: const Offset(0, 6))],
             ),
             padding: const EdgeInsets.all(14),
-            alignment: Alignment.center,
-            child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold), child: widget.child),
+            child: Center(heightFactor: 1, child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold), child: widget.child)),
           ),
         ),
       );
