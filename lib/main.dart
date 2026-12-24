@@ -6,11 +6,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'export.dart';
+import 'setup.dart';
 
 const lessons = {'علوم': Icons.science, 'ریاضی': Icons.calculate, 'مطالعات': Icons.public, 'فارسی': Icons.menu_book, 'عربی': Icons.translate, 'انگلیسی': Icons.abc};
 const colors = [Colors.teal, Colors.indigo, Colors.orange, Colors.pink, Colors.brown, Colors.blue];
-const types = ['چهارگزینه‌ای', 'صحیح و غلط', 'جای خالی', 'تشریحی'];
-const levels = ['آسان', 'متوسط', 'سخت'];
 late List<Map> bank;
 late SharedPreferences prefs;
 
@@ -104,92 +103,6 @@ class _HomeState extends State<Home> {
       );
 }
 
-class Setup extends StatefulWidget {
-  const Setup(this.qs, {super.key});
-  final List<Map> qs;
-  @override
-  State<Setup> createState() => _SetupState();
-}
-
-class _SetupState extends State<Setup> {
-  late final chapters = widget.qs.map((q) => q['chapter'] as String).toSet();
-  late final chosen = {...chapters};
-  final count = {types[0]: 4, types[1]: 4, types[2]: 4, types[3]: 4};
-  final score = {types[0]: 1.0, types[1]: .5, types[2]: .75, types[3]: 2.75};
-  final level = {for (final l in levels) l: 0};
-  final head = {for (final k in ['استان', 'شهرستان', 'آموزشگاه', 'دبیر', 'نوبت', 'تاریخ', 'مدت']) k: prefs.getString(k) ?? ''};
-  var kind = 0;
-  var target = 20.0;
-
-  Widget stepper(String label, int v, void Function(int) set) => Row(children: [
-        Expanded(child: Text(label)),
-        IconButton.filledTonal(onPressed: v > 0 ? () => setState(() => set(v - 1)) : null, icon: const Icon(Icons.remove)),
-        SizedBox(width: 36, child: Text('$v', textAlign: TextAlign.center)),
-        IconButton.filledTonal(onPressed: () => setState(() => set(v + 1)), icon: const Icon(Icons.add)),
-      ]);
-
-  Widget card(String title, List<Widget> children) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(title, style: Theme.of(context).textTheme.titleMedium), ...children])));
-
-  void make() {
-    final pool = widget.qs.where((q) => chosen.contains(q['chapter'])).toList()..shuffle();
-    final quota = {...level};
-    final picked = <Map>[];
-    for (final t in types) {
-      final list = pool.where((q) => q['type'] == t).toList();
-      for (var i = 0; i < count[t]! && list.isNotEmpty; i++) {
-        var j = list.indexWhere((q) => quota[q['level']]! > 0);
-        if (j < 0) j = 0;
-        final q = list.removeAt(j);
-        quota[q['level'] as String] = quota[q['level']]! - 1;
-        picked.add(q);
-      }
-    }
-    if (picked.isEmpty) return say(context, 'فصل و تعداد سؤال را انتخاب کنید');
-    if (picked.length < count.values.fold(0, (a, b) => a + b)) say(context, 'برای بعضی نوع‌ها سؤال کافی نبود');
-    if (quota.values.any((x) => x > 0)) say(context, 'تعداد سطح‌های خواسته‌شده کامل تأمین نشد');
-    head.forEach(prefs.setString);
-    final h = {...head, 'درس': '${widget.qs.first['lesson']}', 'پایه': '${widget.qs.first['grade']}'};
-    if (target * 4 < picked.length) return say(context, 'بارم کل برای این تعداد سؤال کم است');
-    final scores = share([for (final q in picked) score[q['type']]!], target);
-    go(context, Preview(picked, pool, h, scores, kind));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('تنظیم آزمون')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(children: [
-          card('فصل‌ها', [
-            for (final c in chapters) CheckboxListTile(title: Text(c), value: chosen.contains(c), onChanged: (v) => setState(() => v! ? chosen.add(c) : chosen.remove(c))),
-          ]),
-          card('بارم کل', [
-            TextFormField(initialValue: '20', keyboardType: TextInputType.number, onChanged: (v) => setState(() => target = double.tryParse(v) ?? 20), decoration: const InputDecoration(helperText: 'بارم‌ها خودکار تقسیم می‌شوند')),
-          ]),
-          card('تعداد سؤال و سهم هر نوع از بارم', [
-            for (final t in types) ...[
-              stepper(t, count[t]!, (v) => count[t] = v),
-              Slider(value: score[t]!, min: .25, max: 4, divisions: 15, label: '${score[t]}', onChanged: (v) => setState(() => score[t] = v)),
-              Text('ضریب بارم: ${score[t]}'),
-            ],
-          ]),
-          card('سطح (صفر یعنی فرقی ندارد)', [for (final l in levels) stepper(l, level[l]!, (v) => level[l] = v)]),
-          card('سربرگ', [
-            SegmentedButton<int>(
-              segments: const [ButtonSegment(value: 0, label: Text('مهردار')), ButtonSegment(value: 1, label: Text('وزارتی')), ButtonSegment(value: 2, label: Text('مستمر'))],
-              selected: {kind},
-              onSelectionChanged: (s) => setState(() => kind = s.first),
-            ),
-            for (final k in head.keys) TextFormField(initialValue: head[k], onChanged: (v) => head[k] = v, decoration: InputDecoration(labelText: k)),
-          ]),
-        ]),
-      ),
-      bottomNavigationBar: SafeArea(child: Padding(padding: const EdgeInsets.all(12), child: Tap(color: Colors.indigo, onTap: make, child: Text('ساخت آزمون • بارم کل ${fa(target)}')))),
-    );
-  }
-}
-
 class Preview extends StatefulWidget {
   const Preview(this.picked, this.pool, this.head, this.score, this.kind, {super.key});
   final List<Map> picked, pool;
@@ -205,7 +118,7 @@ class _PreviewState extends State<Preview> {
 
   void swap(int i) {
     final old = widget.picked[i];
-    final other = widget.pool.where((q) => q['type'] == old['type'] && q['level'] == old['level'] && !widget.picked.contains(q)).toList()..shuffle();
+    final other = widget.pool.where((q) => q['type'] == old['type'] && q['level'] == old['level'] && q['chapter'] == old['chapter'] && !widget.picked.any((x) => x['q'] == q['q'])).toList()..shuffle();
     if (other.isEmpty) return say(context, 'جایگزین هم‌سطح دیگری نیست');
     setState(() => widget.picked[i] = other.first);
   }
